@@ -57,8 +57,13 @@ _model = None
 # `auto` is the slowest of the four because int8 is not faster than Apple's
 # Accelerate float32 path here, and MPS is 2.5x faster than that. So "auto" tries
 # MPS first and falls back to CPU on any host or driver where it cannot run.
+# A named device is a decision, not a preference: the host was told to use its GPU.
+# If the backend is genuinely gone (an OS update moved Metal), degrade to CPU rather
+# than refuse a drill — but say so on stderr, because a silent fallback looks exactly
+# like a slow model, and that is the reading we would then chase for a week.
 CANDIDATES = {
     "auto": [("mps", "float16"), ("cpu", "float32"), ("cpu", "auto")],
+    "mps": [("mps", COMPUTE_TYPE or "float16"), ("cpu", "float32")],
 }
 
 
