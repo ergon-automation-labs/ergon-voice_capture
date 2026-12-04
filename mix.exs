@@ -4,10 +4,15 @@ defmodule BotArmyVoiceCapture.MixProject do
   def project do
     [
       app: :bot_army_voice_capture,
-      version: "0.2.1",
+      version: "0.2.2",
       elixir: "~> 1.14",
       start_permanent: Mix.env() == :prod,
       deps: deps(),
+      # `mix voice.prefetch` is a Mix task, so it calls `Mix.raise/1` and `Mix.shell/0`.
+      # Both are in the `mix` application, which dialyxir leaves out of the PLT by default:
+      # without this line the task dialyzes as "unknown_function" and `make publish-release`
+      # fails on code that compiles and runs. A tool we ship is not exempt from the gate.
+      dialyzer: [plt_add_apps: [:mix]],
       releases: [
         voice_capture_bot: [
           applications: [bot_army_voice_capture: :permanent]
