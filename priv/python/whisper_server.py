@@ -8,6 +8,10 @@ Commands (stdin, one JSON object per line):
   {"command": "transcribe_pcm", "data": "<base64>", "sample_rate": 16000}
   {"command": "ping"}
 
+`language` is optional on either transcription command: an ISO code, a region tag
+(`el-GR`, trimmed), "auto" to let the model decide, or absent for English. An
+English-only model (a name ending in `.en`) is refused by the caller, not here.
+
 Responses (stdout, one JSON object per line):
   {"type": "ready", "model": "..."}
   {"type": "result", "text": "...", "language": "en", "confidence": 0.95, "segments": [...], "duration_ms": 3200}
@@ -23,7 +27,26 @@ import io
 import tempfile
 import os
 
-MODEL_NAME = os.environ.get("WHISPER_MODEL", "medium.en")
+def _flag(name, default=None):
+    """Read `--name value` from argv.
+
+    The Elixir side has always passed `--model`, and this file has always ignored it and
+    read `WHISPER_MODEL` instead — two answers to "which model is loaded", with the log
+    line and the health endpoint believing the one nobody set. One flag, honoured.
+    """
+    argv = sys.argv[1:]
+    if name in argv:
+        index = argv.index(name)
+        if index + 1 >= len(argv):
+            raise SystemExit(f"{name} needs a value")
+        return argv[index + 1]
+    return default
+
+
+MODEL_NAME = _flag("--model", os.environ.get("WHISPER_MODEL", "large-v3"))
+# Where the weights live. Named by the caller when the daemon's HOME is not the cache
+# you want, so that a prefetch and a restart agree about whether the model is present.
+MODEL_DIR = _flag("--model-dir", os.environ.get("WHISPER_MODEL_DIR", ""))
 DEVICE = os.environ.get("WHISPER_DEVICE", "auto")
 COMPUTE_TYPE = os.environ.get("WHISPER_COMPUTE_TYPE", "")
 _model = None
@@ -50,7 +73,12 @@ def load_model():
     errors = []
     for device, compute_type in candidates:
         try:
-            _model = WhisperModel(MODEL_NAME, device=device, compute_type=compute_type)
+            _model = WhisperModel(
+                MODEL_NAME,
+                device=device,
+                compute_type=compute_type,
+                download_root=MODEL_DIR or None,
+            )
             # stderr, never stdout: stdout is the JSON protocol.
             print(
                 f"[whisper_server] model={MODEL_NAME} device={device} compute_type={compute_type}",
@@ -63,6 +91,25 @@ def load_model():
             print(f"[whisper_server] {errors[-1]}", file=sys.stderr, flush=True)
 
     raise RuntimeError("no usable Whisper backend: " + "; ".join(errors))
+
+
+def _language(value):
+    """A whisper-valid language code, or None to let the model decide.
+
+    whisper refuses a region tag ("el-GR"), refuses an empty string, and raises on a code
+    it does not know; so a caller's `el_GR` is cleaned up here rather than at the model.
+    Absent means English, because that is what every caller did before this parameter
+    existed.
+    """
+    if value is None:
+        return "en"
+    text = str(value).strip().lower()
+    if text == "":
+        return "en"
+    code = text.replace("_", "-").split("-")[0]
+    if code in ("auto", "*", "none"):
+        return None
+    return code
 
 
 def decode_wav(audio_path):
@@ -102,17 +149,17 @@ def decode_wav(audio_path):
     return samples
 
 
-def transcribe_file(audio_path):
+def transcribe_file(audio_path, language="en"):
     """Transcribe a WAV file on disk."""
     result = _model.transcribe(
         decode_wav(audio_path),
-        language="en",
+        language=language,
         word_timestamps=True,
     )
     return format_result(result, audio_path=audio_path)
 
 
-def transcribe_pcm(pcm_data, sample_rate):
+def transcribe_pcm(pcm_data, sample_rate, language="en"):
     """Transcribe raw PCM s16le mono audio data.
 
     The array goes straight to the model — no temp WAV, no PyAV, no soundfile.
@@ -129,7 +176,7 @@ def transcribe_pcm(pcm_data, sample_rate):
 
     result = _model.transcribe(
         samples,
-        language="en",
+        language=language,
         word_timestamps=True,
     )
     return format_result(result, audio_path=None)
@@ -214,6 +261,7 @@ def format_result(result, audio_path=None):
 def handle_command(cmd):
     """Process a single command dict and return response dict."""
     command = cmd.get("command")
+    language = _language(cmd.get("language"))
 
     if command == "ping":
         return {"type": "pong"}
@@ -223,7 +271,7 @@ def handle_command(cmd):
         if not audio_path:
             return {"type": "error", "message": "Missing audio_path", "code": "missing_param"}
         try:
-            return transcribe_file(audio_path)
+            return transcribe_file(audio_path, language)
         except Exception as e:
             return {"type": "error", "message": str(e), "code": "transcription_failed"}
 
@@ -233,7 +281,7 @@ def handle_command(cmd):
         if not data:
             return {"type": "error", "message": "Missing data", "code": "missing_param"}
         try:
-            return transcribe_pcm(data, sample_rate)
+            return transcribe_pcm(data, sample_rate, language)
         except Exception as e:
             return {"type": "error", "message": str(e), "code": "transcription_failed"}
 

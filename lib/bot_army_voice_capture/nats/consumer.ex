@@ -179,10 +179,11 @@ defmodule BotArmyVoiceCapture.NATS.Consumer do
     _format = Map.get(payload, "format", "pcm")
     sample_rate = Map.get(payload, "sample_rate", 16_000)
     source = Map.get(payload, "source", "g2_bridge") |> maybe_to_atom()
+    language = Map.get(payload, "language")
 
     case Base.decode64(b64) do
       {:ok, pcm_data} ->
-        case Transcriber.transcribe_pcm(pcm_data, sample_rate: sample_rate) do
+        case Transcriber.transcribe_pcm(pcm_data, sample_rate: sample_rate, language: language) do
           {:ok, result} ->
             transcription = Transcription.from_whisper_result(result, source)
             Publisher.publish_transcription(transcription)
@@ -209,8 +210,9 @@ defmodule BotArmyVoiceCapture.NATS.Consumer do
 
   defp handle_transcribe_payload(%{"audio_path" => path} = payload, msg, state) do
     source = Map.get(payload, "source", "g2_bridge") |> maybe_to_atom()
+    language = Map.get(payload, "language")
 
-    case Transcriber.transcribe(path) do
+    case Transcriber.transcribe(path, language: language) do
       {:ok, result} ->
         transcription = Transcription.from_whisper_result(result, source)
         Publisher.publish_transcription(transcription)

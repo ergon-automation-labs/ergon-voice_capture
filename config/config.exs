@@ -20,7 +20,22 @@ if config_env() != :test and File.exists?(".env") do
 end
 
 config :bot_army_voice_capture,
-  whisper_model: System.get_env("WHISPER_MODEL") || "medium.en",
+  # Multilingual, because the household speaks more than one language and an English-only
+  # model was only ever right by accident. Override per host with WHISPER_MODEL.
+  whisper_model: System.get_env("WHISPER_MODEL") || "large-v3",
+  # Unset: the weights live in the cache under the daemon's HOME. Named: both the daemon
+  # and `mix voice.prefetch` read this one value, so "the model is present" means the same
+  # thing to both.
+  whisper_model_dir: System.get_env("WHISPER_MODEL_DIR"),
+  # The interpreter with faster_whisper in it. Unset: whatever `python3` resolves to,
+  # which is right on the host whose PATH already puts the venv first and wrong anywhere
+  # else — name it when running `mix voice.prefetch` from a shell.
+  whisper_python: System.get_env("WHISPER_PYTHON"),
+  # How long to wait for `ready`. This is not a kill: the port keeps loading and the ready
+  # line still arrives, so a first run that has to download several gigabytes recovers by
+  # itself. Requests that arrive in the meantime are told the transcriber is not ready.
+  whisper_ready_timeout_ms:
+    String.to_integer(System.get_env("WHISPER_READY_TIMEOUT_MS") || "120000"),
   sample_rate: 16_000,
   max_utterance_duration_ms: 15_000,
   default_source: :g2_bridge

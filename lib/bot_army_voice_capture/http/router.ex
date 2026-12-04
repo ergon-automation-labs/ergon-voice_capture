@@ -72,10 +72,11 @@ defmodule BotArmyVoiceCapture.Http.Router do
       %{"audio_base64" => b64} when is_binary(b64) ->
         _format = Map.get(body, "format", "pcm")
         sample_rate = Map.get(body, "sample_rate", 16_000)
+        language = Map.get(body, "language")
 
         case Base.decode64(b64) do
           {:ok, pcm_data} ->
-            transcribe_pcm(pcm_data, sample_rate, source)
+            transcribe_pcm(pcm_data, sample_rate, source, language)
 
           :error ->
             {:error, :invalid_base64}
@@ -101,8 +102,11 @@ defmodule BotArmyVoiceCapture.Http.Router do
     end
   end
 
-  defp transcribe_pcm(pcm_data, sample_rate, source) do
-    case BotArmyVoiceCapture.Transcriber.transcribe_pcm(pcm_data, sample_rate: sample_rate) do
+  defp transcribe_pcm(pcm_data, sample_rate, source, language \\ nil) do
+    case BotArmyVoiceCapture.Transcriber.transcribe_pcm(pcm_data,
+           sample_rate: sample_rate,
+           language: language
+         ) do
       {:ok, result} ->
         transcription = BotArmyVoiceCapture.Transcription.from_whisper_result(result, source)
         BotArmyVoiceCapture.Publisher.publish_transcription(transcription)
