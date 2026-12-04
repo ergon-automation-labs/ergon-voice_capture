@@ -9,17 +9,22 @@ defmodule BotArmyVoiceCapture.Model do
   while both sides report the model as present.
 
   `WHISPER_MODEL`, `WHISPER_MODEL_DIR`, `WHISPER_PYTHON` and `WHISPER_READY_TIMEOUT_MS` are
-  read once, in `config/config.exs`, and are the only place a host overrides them.
+  read at boot, in `config/runtime.exs`, so `make deploy-bot` owns them. They used to be in
+  `config/config.exs`, which is compiled: the value came from the *builder's* shell, and a
+  host-level override changed nothing.
 
   The default model is multilingual. An English-only model (`medium.en`) was the default
-  only while every caller spoke English, and it cannot answer Greek or Tagalog at all.
+  only while every caller spoke English, and it cannot answer Greek or Tagalog at all. The
+  default is the turbo variant because a drill waits on this call: the same decoder as
+  `large-v3` with a third of the layers, so a phrase comes back in a couple of seconds on
+  CPU instead of five.
   """
 
   @default_ready_timeout_ms 30_000
 
   @doc "The model name, as faster-whisper and its cache directories spell it."
   @spec name() :: String.t()
-  def name, do: Application.get_env(:bot_army_voice_capture, :whisper_model, "large-v3")
+  def name, do: Application.get_env(:bot_army_voice_capture, :whisper_model, "large-v3-turbo")
 
   @doc """
   `download_root` for faster-whisper, or `nil` for its default under the process's HOME.
