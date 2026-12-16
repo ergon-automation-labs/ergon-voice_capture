@@ -25,6 +25,11 @@ defmodule BotArmyVoiceCapture.NATS.Consumer do
       type: :request_reply,
       description: "Transcribe audio (base64 PCM or WAV path)"
     },
+    %{
+      subject: "voice.transcription.raw",
+      type: :publish,
+      description: "Raw transcription stream"
+    },
     %{subject: "system.health.voice_capture", type: :publish, description: "Health pulse"}
   ]
 
