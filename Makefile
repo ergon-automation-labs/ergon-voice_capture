@@ -7,55 +7,25 @@ SCRIPTS_DIRECTORY ?= $(abspath $(CURDIR)/../scripts)
 
 .PHONY: setup help deps test test-integration test-full credo dialyzer coverage check format clean release publish-release push-and-publish logs _compile-impl
 
-help:
-	@echo "Voice Capture Bot"
-	@echo ""
-	@echo "Setup commands:"
-	@echo "  make setup           - Set up project (deps.get + install git hooks)"
-	@echo "  make setup-hooks    - Install git hooks for pre-push validation"
-	@echo ""
-	@echo "Development commands:"
-	@echo "  make test            - Run all tests (excludes integration)"
-	@echo "  make test-integration - Run integration tests (requires Python/MLX)"
-	@echo "  make test-full       - Run all tests including integration"
-	@echo "  make credo           - Run linter"
-	@echo "  make dialyzer        - Run static analysis"
-	@echo "  make coverage        - Run tests with coverage"
-	@echo "  make check           - Run all checks (test, credo, dialyzer)"
-	@echo "  make format          - Format Elixir code"
-	@echo "  make clean           - Clean build artifacts"
-	@echo ""
-	@echo "Python commands:"
-	@echo "  make python-setup   - Install Python dependencies for whisper_server.py"
-	@echo "  make python-test    - Test whisper_server.py standalone"
-	@echo ""
-	@echo "Operations (deployed server logs):"
-	@echo "  make logs            - Tail server log with grc"
-	@echo ""
-	@echo "Release commands:"
-	@echo "  make release         - Build OTP release locally"
-	@echo "  make publish-release - Build, package, and publish to GitHub"
-	@echo ""
-	@echo "Normal workflow:"
-	@echo "  git push             - Fast compile+test validation"
-	@echo "  make push-and-publish - Push then publish release asset"
 
-setup: deps setup-hooks
+##@ Setup commands
+setup: deps setup-hooks ## Set up project (deps.get + install git hooks)
 	@echo "Setup complete. Run 'make python-setup' to install MLX Whisper."
 
 deps:
 	$(MIX) deps.get
 
-test:
+##@ Development commands
+test: ## Run all tests (excludes integration)
 	$(MIX) test
 
-test-integration:
+test-integration: ## Run integration tests (requires Python/MLX)
 	$(MIX) test --include integration --trace
 
-test-full:
+test-full: ## Run all tests including integration
 	$(MIX) test --include integration --include nats_live --trace
 
-credo:
+credo: ## Run linter
 	$(MIX) credo --min-priority high
 
 # Called by the shared `compile` target (bot_army_infra/make/common.mk), which
@@ -70,29 +40,31 @@ _compile-impl:
 	echo "✓ Compilation log: $$LOG_FILE"; \
 	exit $$rc
 
-dialyzer: deps
+dialyzer: deps ## Run static analysis
 	$(MIX) dialyzer
 
-coverage:
+coverage: ## Run tests with coverage
 	$(MIX) coveralls
 
-check: test credo dialyzer
+check: test credo dialyzer ## Run all checks (test, credo, dialyzer)
 	@echo "All checks passed!"
 
-format:
+format: ## Format Elixir code
 	$(MIX) format
 
-clean:
+clean: ## Clean build artifacts
 	$(MIX) clean
 	rm -rf _build cover
 
-python-setup:
+##@ Python commands
+python-setup: ## Install Python dependencies for whisper_server.py
 	pip3 install -r priv/python/requirements.txt
 
-python-test:
+python-test: ## Test whisper_server.py standalone
 	@echo '{"command": "ping"}' | python3 priv/python/whisper_server.py
 
-release: check
+##@ Release commands
+release: check ## Build OTP release locally
 	@echo "==============================================="
 	@echo "Building OTP release"
 	@echo "==============================================="
@@ -103,7 +75,7 @@ release: check
 	@echo "Location: _build/prod/rel/voice_capture_bot/"
 	@echo ""
 
-publish-release: release
+publish-release: release ## Build, package, and publish to GitHub
 	@echo "==============================================="
 	@echo "Publishing release to GitHub"
 	@echo "==============================================="
@@ -132,10 +104,12 @@ publish-release: release
 	echo "Release published to GitHub"
 
 	@$(MAKE) publish-deploy-event TARGET=air
-push-and-publish:
+##@ Normal workflow
+push-and-publish: ## Push then publish release asset
 	@git push && $(MAKE) publish-release
 
-logs:
+##@ Operations (deployed server logs)
+logs: ## Tail server log with grc
 	@$(SCRIPTS_DIRECTORY)/tail_bot_log.sh
 
 
@@ -153,3 +127,4 @@ $(warning bot_army_infra not found at $(BOT_ARMY_COMMON_MK) - shared targets una
 else
 include $(BOT_ARMY_COMMON_MK)
 endif
+HELP_TITLE := Voice Capture Bot
