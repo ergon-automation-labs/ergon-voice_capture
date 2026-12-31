@@ -52,8 +52,30 @@ defmodule BotArmyVoiceCapture.NATS.Consumer do
     {:ok, state, {:continue, :connect}}
   end
 
+  # `subscribe_to_status/0` below sends `{:nats, :connected}` to this same process, which
+  # comes back as another `:continue, :connect`. Subscribing again there is how this bot
+  # ended up holding two `voice.transcribe` subscriptions on one connection: every
+  # utterance was transcribed twice and `voice.transcription.raw` was published twice, so
+  # every downstream effect — reward event, shelf write, dream advance, overlay — happened
+  # twice per take. Nothing looked wrong, because a duplicate answer is still an answer.
+  #
+  # The guard is the fix. A process that already holds subscriptions has nothing to do
+  # here, and a real disconnect empties them first (`handle_info({:nats, :disconnected})`),
+  # so a genuine reconnect still resubscribes.
   @impl true
   def handle_continue(:connect, state) do
+    if state.subscriptions == [] do
+      connect(state)
+    else
+      Logger.debug(
+        "[Consumer] Already subscribed to #{length(state.subscriptions)} subject(s), not subscribing again"
+      )
+
+      {:noreply, state}
+    end
+  end
+
+  defp connect(state) do
     case GenServer.call(BotArmyLibraryRuntime.NATS.Connection, :get_connection, 5_000) do
       {:ok, conn} ->
         BotArmyLibraryRuntime.NATS.Connection.subscribe_to_status()
